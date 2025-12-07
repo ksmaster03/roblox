@@ -1,9 +1,8 @@
--- รวมสคริปต์เดิม + ฟีเจอร์ "เลือดไม่ลด" (Client-side)
 local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
 
 -- สร้าง Window
 local Window = Rayfield:CreateWindow({
-    Name = "🌀 ไลฟ์สาระ ไปวันๆ v1.5 (God Mode)",
+    Name = "Kosin v1.0 (Hacker Mode)",
     LoadingTitle = "ยินดีต้อนรับ Power Panel v1 สคริปต์ของไลฟ์สาระไปวันๆ",
     LoadingSubtitle = "กำลังโหลด...",
     ConfigurationSaving = {
@@ -26,12 +25,64 @@ local MainTab = Window:CreateTab("ตัวละคร", 6026568198)
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
 local player = Players.LocalPlayer
 local char = player.Character or player.CharacterAdded:Wait()
 local hrp = char:WaitForChild("HumanoidRootPart")
 local humanoid = char:WaitForChild("Humanoid")
 
--- ตัวแปรฟังก์ชัน
+-------------------------------------------------------
+-- จุดกลับบ้าน + ฟังก์ชันวาปกลับบ้าน
+-------------------------------------------------------
+-- ถ้าอยากเปลี่ยนบ้าน แก้ CFrame ตรงนี้
+local homeCFrame = CFrame.new(12.079488, 0, 3.2662038, 0, 0, 1, 0, 1, 0, -1, 0, 0)
+
+local function teleportHome()
+    local c = player.Character or player.CharacterAdded:Wait()
+    local root = c:WaitForChild("HumanoidRootPart")
+    root.CFrame = homeCFrame
+end
+
+-------------------------------------------------------
+-- Auto วาปกลับบ้านเมื่อเลือดต่ำ
+-------------------------------------------------------
+local autoHomeEnabled = false
+local autoHomeThreshold = 20   -- HP ต่ำกว่านี้จะวาปกลับบ้าน
+local autoHomeCooldown = 5     -- คูลดาวน์ระหว่างวาป (วินาที)
+local lastAutoHomeTime = 0
+
+local function bindAutoHome(hum)
+    if not hum then return end
+
+    hum.HealthChanged:Connect(function(hp)
+        if not autoHomeEnabled then return end
+        if hp <= 0 then return end
+        if hp <= autoHomeThreshold then
+            local now = tick()
+            if now - lastAutoHomeTime < autoHomeCooldown then
+                return
+            end
+            lastAutoHomeTime = now
+
+            teleportHome()
+
+            Rayfield:Notify({
+                Title = "⚠ เลือดต่ำ!",
+                Content = "Auto วาปกลับบ้านให้อัตโนมัติแล้ว",
+                Duration = 4,
+                Image = 6026568198
+            })
+        end
+    end)
+end
+
+-- ผูกตอนเริ่ม
+bindAutoHome(humanoid)
+
+-------------------------------------------------------
+-- ตัวแปรฟังก์ชันเคลื่อนไหว / โหมดพิเศษ
+-------------------------------------------------------
 local flying = false
 local vv, gyro
 local flySpeed = 50
@@ -40,14 +91,15 @@ local runSpeed = 32
 local noclipEnabled = false
 local infJumpEnabled = false
 
--- ====== ฟีเจอร์ใหม่: Infinite Health (เลือดไม่ลด) ======
+-------------------------------------------------------
+-- ฟีเจอร์: Infinite Health (เลือดไม่ลด - Client)
+-------------------------------------------------------
 local godHealthEnabled = false
 local healthConnection = nil
 local healthHeartbeatConn = nil
 local healthLastCheckAccum = 0
 
 local function attachHealthConnections()
-    -- ปิดการเชื่อมต่อเก่าๆ ก่อน
     if healthConnection then
         pcall(function() healthConnection:Disconnect() end)
         healthConnection = nil
@@ -59,14 +111,12 @@ local function attachHealthConnections()
 
     if not humanoid then return end
 
-    -- ตั้งค่าเป็น Max ทันที
     pcall(function()
         if humanoid and humanoid.MaxHealth then
             humanoid.Health = humanoid.MaxHealth
         end
     end)
 
-    -- เชื่อม HealthChanged สำหรับดักการลด
     healthConnection = humanoid.HealthChanged:Connect(function(newHealth)
         pcall(function()
             if godHealthEnabled and humanoid and (humanoid.MaxHealth or 0) > 0 and humanoid.Health < humanoid.MaxHealth then
@@ -75,12 +125,11 @@ local function attachHealthConnections()
         end)
     end)
 
-    -- สำรอง: ตรวจสอบเป็นช่วงเวลา (Heartbeat throttle) เพื่อลดการใช้งาน CPU
     healthLastCheckAccum = 0
     healthHeartbeatConn = RS.Heartbeat:Connect(function(dt)
         if not godHealthEnabled then return end
         healthLastCheckAccum = healthLastCheckAccum + dt
-        if healthLastCheckAccum >= 0.2 then -- ตรวจทุก ~0.2 วินาที
+        if healthLastCheckAccum >= 0.2 then
             healthLastCheckAccum = 0
             pcall(function()
                 if humanoid and (humanoid.MaxHealth or 0) > 0 and humanoid.Health < humanoid.MaxHealth then
@@ -107,7 +156,7 @@ local function enableGodHealth()
     attachHealthConnections()
     Rayfield:Notify({
         Title = "❤️ เลือดไม่ลด เปิด",
-        Content = "ระบบพยายามล็อกค่า HP ไว้เป็นเต็ม (Client-side)",
+        Content = "พยายามล็อกค่า HP ไว้เต็ม (Client-side)",
         Duration = 3,
         Image = 6026568198
     })
@@ -124,7 +173,9 @@ local function disableGodHealth()
     })
 end
 
+-------------------------------------------------------
 -- ฟังก์ชันบิน
+-------------------------------------------------------
 local function startFlying()
     if flying then return end
     flying = true
@@ -165,7 +216,9 @@ local function stopFlying()
     })
 end
 
+-------------------------------------------------------
 -- ฟังก์ชันวิ่งเร็ว
+-------------------------------------------------------
 local function toggleSpeed(on)
     superSpeed = on
     humanoid.WalkSpeed = superSpeed and runSpeed or 16
@@ -177,7 +230,9 @@ local function toggleSpeed(on)
     })
 end
 
--- Toggle & Slider UI
+-------------------------------------------------------
+-- UI: ตัวละคร
+-------------------------------------------------------
 local flyToggle = MainTab:CreateToggle({
     Name="✈️ เปิด/ปิด การบิน",
     CurrentValue=false,
@@ -261,7 +316,21 @@ local infJumpToggle = MainTab:CreateToggle({
     end
 })
 
--- Toggle สำหรับเลือดไม่ลด (เพิ่มใน MainTab)
+-- ปุ่มวาปกลับบ้านเอง
+MainTab:CreateButton({
+    Name = "🏠 วาปกลับบ้านทันที",
+    Callback = function()
+        teleportHome()
+        Rayfield:Notify({
+            Title = "🏠 วาปกลับบ้าน",
+            Content = "กลับจุดเซฟบ้านเรียบร้อย",
+            Duration = 3,
+            Image = 6026568198
+        })
+    end
+})
+
+-- Toggle เลือดไม่ลด
 local godHealthToggle = MainTab:CreateToggle({
     Name = "🩸 เปิด/ปิด เลือดไม่ลด (Client)",
     CurrentValue = false,
@@ -275,7 +344,37 @@ local godHealthToggle = MainTab:CreateToggle({
     end
 })
 
--- แท็บเพื่อน
+-- Auto วาปกลับบ้านเมื่อเลือดต่ำ
+MainTab:CreateToggle({
+    Name = "⚠ Auto วาปกลับบ้านเมื่อเลือดต่ำ",
+    CurrentValue = false,
+    Flag = "AutoHomeToggle",
+    Callback = function(val)
+        autoHomeEnabled = val
+        Rayfield:Notify({
+            Title = "Auto Home",
+            Content = val and "เปิด Auto วาปกลับบ้านเมื่อเลือดต่ำ" or "ปิด Auto Home แล้ว",
+            Duration = 3,
+            Image = 6026568198
+        })
+    end
+})
+
+MainTab:CreateSlider({
+    Name = "เลือดต่ำกว่าเท่าไหร่ให้วาปกลับบ้าน",
+    Range = {5, 100},
+    Increment = 5,
+    Suffix = " HP",
+    CurrentValue = autoHomeThreshold,
+    Flag = "AutoHomeThreshold",
+    Callback = function(val)
+        autoHomeThreshold = val
+    end
+})
+
+-------------------------------------------------------
+-- แท็บเพื่อน / วาป
+-------------------------------------------------------
 local friendTab = Window:CreateTab("👥 วาป", 6026568198)
 
 local function getPlayerList()
@@ -365,7 +464,258 @@ friendTab:CreateButton({
     end
 })
 
+-------------------------------------------------------
+-- แท็บฟังก์ชันเสริม: มองทะลุกล่อง / ลัง
+-------------------------------------------------------
+local miscTab = Window:CreateTab("🛠 ฟังก์ชันเสริม", 6026568198)
+
+local boxWallhackEnabled = false
+local boxAddedConn
+local originalBoxStates = {}
+
+local function isBoxPart(part)
+    if not part or not part:IsA("BasePart") then return false end
+    local n = string.lower(part.Name)
+    return n:find("box") or n:find("crate") or n:find("chest") or n:find("container")
+end
+
+local function applyWallhackToPart(part)
+    if not part or not part.Parent then return end
+    if not isBoxPart(part) then return end
+
+    if not originalBoxStates[part] then
+        originalBoxStates[part] = {
+            Transparency = part.Transparency,
+            LocalTransparencyModifier = part.LocalTransparencyModifier,
+            CanCollide = part.CanCollide
+        }
+    end
+
+    part.LocalTransparencyModifier = 0.8
+    part.Transparency = 0.8
+    -- ถ้าอยากเดินทะลุกล่องด้วย เปิดบรรทัดนี้
+    -- part.CanCollide = false
+end
+
+local function restoreWallhackPart(part)
+    local state = originalBoxStates[part]
+    if not state then return end
+    if part and part.Parent then
+        part.Transparency = state.Transparency
+        part.LocalTransparencyModifier = state.LocalTransparencyModifier or 0
+        part.CanCollide = state.CanCollide
+    end
+    originalBoxStates[part] = nil
+end
+
+local function enableBoxWallhack()
+    if boxWallhackEnabled then return end
+    boxWallhackEnabled = true
+
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("BasePart") then
+            applyWallhackToPart(obj)
+        end
+    end
+
+    boxAddedConn = workspace.DescendantAdded:Connect(function(obj)
+        if not boxWallhackEnabled then return end
+        if obj:IsA("BasePart") then
+            applyWallhackToPart(obj)
+        end
+    end)
+end
+
+local function disableBoxWallhack()
+    if not boxWallhackEnabled then return end
+    boxWallhackEnabled = false
+
+    if boxAddedConn then
+        boxAddedConn:Disconnect()
+        boxAddedConn = nil
+    end
+
+    for part, _ in pairs(originalBoxStates) do
+        restoreWallhackPart(part)
+    end
+    originalBoxStates = {}
+end
+
+miscTab:CreateToggle({
+    Name = "👀 มองทะลุกล่อง / ลัง (โปร่งใส)",
+    CurrentValue = false,
+    Flag = "BoxWallhack",
+    Callback = function(val)
+        if val then
+            enableBoxWallhack()
+            Rayfield:Notify({
+                Title = "👀 มองทะลุกล่อง",
+                Content = "ทำกล่อง/ลังโปร่งใสแล้ว",
+                Duration = 3,
+                Image = 6026568198
+            })
+        else
+            disableBoxWallhack()
+            Rayfield:Notify({
+                Title = "🧱 ปิดมองทะลุกล่อง",
+                Content = "คืนค่ากล่องเป็นปกติแล้ว",
+                Duration = 3,
+                Image = 6026568198
+            })
+        end
+    end
+})
+
+-------------------------------------------------------
+-- แท็บ: ดึงเพชรเข้าตัว 💎
+-------------------------------------------------------
+local diamondTab = Window:CreateTab("💎 ดึงเพชรเข้าตัว", 6026568198)
+
+local ItemsFolder = workspace:FindFirstChild("Items")
+
+local remoteEvents = ReplicatedStorage:FindFirstChild("RemoteEvents")
+local startDragging = remoteEvents and remoteEvents:FindFirstChild("RequestStartDraggingItem")
+local stopDragging  = remoteEvents and remoteEvents:FindFirstChild("StopDraggingItem")
+
+local diamondOffset = 2     -- ระยะวางเพชรหน้าเรา
+local diamondAmount = 10    -- จำนวนเพชรต่อครั้ง
+
+local function getHRP()
+    local c = player.Character or player.CharacterAdded:Wait()
+    return c:FindFirstChild("HumanoidRootPart")
+end
+
+local function isDiamondObject(obj)
+    if not obj or not obj.Name then return false end
+    local n = string.lower(obj.Name)
+    return n:find("diamond") or n:find("gem") or n:find("crystal") or n:find("ruby")
+end
+
+local function findDiamondItems(maxCount)
+    local found = {}
+    if not ItemsFolder then return found end
+
+    for _, obj in ipairs(ItemsFolder:GetChildren()) do
+        if isDiamondObject(obj) then
+            table.insert(found, obj)
+            if #found >= maxCount then
+                break
+            end
+        end
+    end
+    return found
+end
+
+local function dragDiamond(item)
+    if not item or not item.Parent then return false end
+    if not (startDragging and stopDragging) then return false end
+
+    local hrpNow = getHRP()
+    if not hrpNow then return false end
+
+    startDragging:FireServer(item)
+    task.wait(0.05)
+
+    local targetPos = (hrpNow.CFrame * CFrame.new(0, 0, -diamondOffset)).Position
+
+    pcall(function()
+        if item:IsA("BasePart") then
+            item.CFrame = CFrame.new(targetPos)
+        elseif item:IsA("Model") then
+            if item.PrimaryPart then
+                item:PivotTo(CFrame.new(targetPos))
+            else
+                local bp = item:FindFirstChildWhichIsA("BasePart")
+                if bp then
+                    item:PivotTo(CFrame.new(targetPos))
+                end
+            end
+        end
+    end)
+
+    task.wait(0.05)
+    stopDragging:FireServer(item)
+
+    return true
+end
+
+diamondTab:CreateSlider({
+    Name = "จำนวนเพชรที่จะดึงต่อครั้ง",
+    Range = {1, 200},
+    Increment = 1,
+    Suffix = " ชิ้น",
+    CurrentValue = diamondAmount,
+    Flag = "DiamondAmount",
+    Callback = function(val)
+        diamondAmount = val
+    end
+})
+
+diamondTab:CreateSlider({
+    Name = "ระยะวางหน้าตัว (studs)",
+    Range = {1, 10},
+    Increment = 1,
+    Suffix = " studs",
+    CurrentValue = diamondOffset,
+    Flag = "DiamondOffset",
+    Callback = function(val)
+        diamondOffset = val
+    end
+})
+
+diamondTab:CreateButton({
+    Name = "💎 ดึงเพชรเข้าตัว ตอนนี้",
+    Callback = function()
+        if not ItemsFolder then
+            Rayfield:Notify({
+                Title = "❌ ไม่พบโฟลเดอร์ Items",
+                Content = "ระบบหา Workspace.Items ไม่เจอ (เกมอาจอัปเดตโครงสร้างแล้ว)",
+                Duration = 4,
+                Image = 6026568198
+            })
+            return
+        end
+
+        if not (startDragging and stopDragging) then
+            Rayfield:Notify({
+                Title = "❌ ไม่พบ RemoteEvents",
+                Content = "ไม่มี RequestStartDraggingItem / StopDraggingItem",
+                Duration = 4,
+                Image = 6026568198
+            })
+            return
+        end
+
+        local targets = findDiamondItems(diamondAmount)
+        if #targets == 0 then
+            Rayfield:Notify({
+                Title = "😢 ไม่มีเพชร",
+                Content = "ไม่พบเพชร/คริสตัลในโฟลเดอร์ Items",
+                Duration = 3,
+                Image = 6026568198
+            })
+            return
+        end
+
+        local dragged = 0
+        for _, item in ipairs(targets) do
+            if dragDiamond(item) then
+                dragged = dragged + 1
+            end
+        end
+
+        Rayfield:Notify({
+            Title = "✅ ดึงเพชรสำเร็จ",
+            Content = "ดึงเพชรเข้าตัวแล้ว "..dragged.." ชิ้น",
+            Duration = 4,
+            Image = 6026568198
+        })
+    end
+})
+
+-------------------------------------------------------
 -- แท็บสคริปต์เพิ่มเติม
+-------------------------------------------------------
 local extraTab = Window:CreateTab("🧩 99คืนในป่าค่ายอื่น", 6031280882)
 
 extraTab:CreateButton({
@@ -392,14 +742,16 @@ extraTab:CreateButton({
     end
 })
 
--- แท็บรายการอัพเดต
+-------------------------------------------------------
+-- แท็บรายการอัพเดต / เครดิต
+-------------------------------------------------------
 local creditTab = Window:CreateTab("📜รายการอัพเดต",6034989579)
-creditTab:CreateLabel("version 1.3.3 (+)แท็บรายการอัพเดต แท็บสคริปต์เพิ่มเติม แท็บวาป แก้ไขให้วาปใช้ได้กับ displayname")
+creditTab:CreateLabel("version 1.3.3 (+) แท็บรายการอัพเดต แท็บสคริปต์เพิ่มเติม แท็บวาป แก้ไขให้วาปใช้ได้กับ displayname")
 creditTab:CreateLabel("version 1.3.4 ไม่ประสงค์บอกอัพเดต")
-creditTab:CreateLabel("version 1.3.5 (=)เปลี่ยนวาปให้เป็นไม่ต้องพิมพ์แค่เลือกแล้วกดก็สามารถเลือกวาปได้ by thomas")
+creditTab:CreateLabel("version 1.3.5 (=) เปลี่ยนวาปให้เป็นไม่ต้องพิมพ์แค่เลือกแล้วกดก็สามารถเลือกวาปได้ by thomas")
 creditTab:CreateLabel("version 1.3.6 ")
+creditTab:CreateLabel("version 1.5.0 (+) เพิ่ม เลือดไม่ลด, Auto วาปกลับบ้าน, มองทะลุกล่อง, ดึงเพชรเข้าตัว")
 
--- แท็บเครดิต
 local creditTab2 = Window:CreateTab("📜 เครดิต",6034989579)
 creditTab2:CreateLabel("📜 เครดิต")
 creditTab2:CreateLabel("owner by livezala")
@@ -409,7 +761,9 @@ creditTab2:CreateLabel("อัพเดต 10/11/2025 10::54 PM")
 creditTab2:CreateLabel("version 1.3.4fu")
 creditTab2:CreateLabel("รับอัพเดต discord:dSyCsRpU62")
 
+-------------------------------------------------------
 -- แท็บเคาท์ดาวน์ปีใหม่
+-------------------------------------------------------
 local newYearTab = Window:CreateTab("🎉 เคาท์ดาวน์ปีใหม่", 6034979821)
 local countdownLabel = newYearTab:CreateLabel("กำลังโหลดเคาท์ดาวน์...")
 local targetTime = os.time({year=2026, month=1, day=1, hour=0, min=0, sec=0})
@@ -433,7 +787,9 @@ countdownConnection = RS.RenderStepped:Connect(function()
     countdownLabel:Set(string.format("%02d:%02d:%02d:%02d", days, hours, minutes, seconds))
 end)
 
--- อัปเดตลูป
+-------------------------------------------------------
+-- ลูปอัปเดตการบิน / noclip / jump
+-------------------------------------------------------
 RS.RenderStepped:Connect(function()
     if flying and vv and gyro and hrp and humanoid then
         local cam = workspace.CurrentCamera
@@ -458,7 +814,9 @@ RS.RenderStepped:Connect(function()
 
         if desired.Magnitude>1 then
             local flatDir = Vector3.new(desired.X,0,desired.Z)
-            if flatDir.Magnitude>0 then gyro.CFrame = CFrame.new(hrp.Position,hrp.Position+flatDir) end
+            if flatDir.Magnitude>0 then
+                gyro.CFrame = CFrame.new(hrp.Position,hrp.Position+flatDir)
+            end
         end
     end
 end)
@@ -466,7 +824,9 @@ end)
 RS.Stepped:Connect(function()
     if noclipEnabled and char then
         for _,part in pairs(char:GetDescendants()) do
-            if part:IsA("BasePart") then part.CanCollide=false end
+            if part:IsA("BasePart") then
+                part.CanCollide=false
+            end
         end
     end
 end)
@@ -477,7 +837,9 @@ UIS.JumpRequest:Connect(function()
     end
 end)
 
--- รีเซ็ตตัวละครเมื่อ respawn (เพิ่มการรีattach ของ health connections)
+-------------------------------------------------------
+-- รีเซ็ตตัวละครเมื่อ respawn
+-------------------------------------------------------
 player.CharacterAdded:Connect(function(c)
     char=c
     hrp=c:WaitForChild("HumanoidRootPart")
@@ -488,7 +850,10 @@ player.CharacterAdded:Connect(function(c)
     infJumpEnabled=false
     Rayfield:LoadConfiguration()
 
-    -- ถ้าเปิด god health อยู่ ให้รีattach connection ให้กับ humanoid ใหม่
+    -- ผูก Auto Home กับ Humanoid ใหม่
+    bindAutoHome(humanoid)
+
+    -- ถ้าเปิด god health อยู่ ให้ re-attach
     if godHealthEnabled then
         attachHealthConnections()
     else
@@ -496,11 +861,8 @@ player.CharacterAdded:Connect(function(c)
     end
 end)
 
--- ถ้าสตาร์ทสคริปต์โดยที่ godHealthEnabled ถูกเซฟเป็น true ใน configuration (กรณีโหลด config)
--- ให้เช็คค่าปัจจุบันของ toggle และ attach ให้ตรง (Rayfield จะเรียก callback ของ toggle ตอนโหลด config ถ้า config บันทึกไว้)
--- แต่เพื่อความปลอดภัย: ถ้าหาก toggle ถูกเปิดขณะสคริปต์เริ่ม ให้แน่ใจว่า connection ถูก attach:
+-- ถ้าสตาร์ทแล้ว toggle ถูกเซฟเป็น true ใน config
 if godHealthToggle and godHealthToggle.CurrentValue == true then
-    -- ป้องกันเผื่อ Rayfield ยังไม่เรียก callback
     enableGodHealth()
 end
 
